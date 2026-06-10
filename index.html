@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Period Tracker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #fff0f5;
+      color: #3d1a2e;
+      min-height: 100vh;
+      padding: 24px 16px;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      margin-bottom: 24px;
+      color: #c2185b;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 8px rgba(194, 24, 91, 0.08);
+    }
+
+    .card h2 {
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #c2185b;
+      margin-bottom: 12px;
+    }
+
+    .log-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    input[type="date"] {
+      flex: 1;
+      padding: 10px 12px;
+      border: 1.5px solid #f8bbd0;
+      border-radius: 10px;
+      font-size: 1rem;
+      color: #3d1a2e;
+      background: #fff;
+      outline: none;
+    }
+
+    input[type="date"]:focus {
+      border-color: #c2185b;
+    }
+
+    button.primary {
+      background: #c2185b;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    button.primary:hover { background: #ad1457; }
+
+    button.danger {
+      background: none;
+      border: none;
+      color: #e57373;
+      cursor: pointer;
+      font-size: 1.1rem;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    button.danger:hover { background: #fce4ec; }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .stat {
+      background: #fce4ec;
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .stat .label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #ad1457;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+
+    .stat .value {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #3d1a2e;
+    }
+
+    .stat .value.muted { color: #b0849a; font-weight: 400; font-size: 0.95rem; }
+
+    .history-list {
+      list-style: none;
+    }
+
+    .history-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid #fce4ec;
+      font-size: 0.95rem;
+    }
+
+    .history-list li:last-child { border-bottom: none; }
+
+    .history-list .cycle-gap {
+      font-size: 0.8rem;
+      color: #b0849a;
+    }
+
+    .empty {
+      color: #b0849a;
+      font-size: 0.9rem;
+      padding: 4px 0;
+    }
+
+    .ovulation-bar {
+      margin-top: 10px;
+      background: #fce4ec;
+      border-radius: 8px;
+      overflow: hidden;
+      height: 10px;
+    }
+
+    .ovulation-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #f48fb1, #c2185b);
+      border-radius: 8px;
+      transition: width 0.4s;
+    }
+  </style>
+</head>
+<body>
+
+<h1>Period Tracker</h1>
+
+<!-- Log new period -->
+<div class="card">
+  <h2>Log Period Start</h2>
+  <div class="log-row">
+    <input type="date" id="dateInput" />
+    <button class="primary" onclick="logPeriod()">Add</button>
+  </div>
+</div>
+
+<!-- Predictions -->
+<div class="card">
+  <h2>Predictions</h2>
+  <div class="stat-grid">
+    <div class="stat">
+      <div class="label">Avg Cycle</div>
+      <div class="value" id="avgCycle">—</div>
+    </div>
+    <div class="stat">
+      <div class="label">Next Period</div>
+      <div class="value" id="nextPeriod">—</div>
+    </div>
+    <div class="stat">
+      <div class="label">Ovulation</div>
+      <div class="value" id="ovulationDate">—</div>
+    </div>
+    <div class="stat">
+      <div class="label">Fertile Window</div>
+      <div class="value" id="fertileWindow">—</div>
+    </div>
+  </div>
+</div>
+
+<!-- History -->
+<div class="card">
+  <h2>History</h2>
+  <ul class="history-list" id="historyList">
+    <li><span class="empty">No periods logged yet.</span></li>
+  </ul>
+</div>
+
+<script>
+  const STORAGE_KEY = 'period_tracker_dates';
+
+  function loadDates() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    } catch { return []; }
+  }
+
+  function saveDates(dates) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(dates));
+  }
+
+  function parseDate(str) {
+    const [y, m, d] = str.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  function formatDate(date) {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function formatDateShort(date) {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+
+  function addDays(date, n) {
+    const d = new Date(date);
+    d.setDate(d.getDate() + n);
+    return d;
+  }
+
+  function diffDays(a, b) {
+    return Math.round((b - a) / (1000 * 60 * 60 * 24));
+  }
+
+  function logPeriod() {
+    const input = document.getElementById('dateInput');
+    const val = input.value;
+    if (!val) { alert('Please select a date.'); return; }
+
+    const dates = loadDates();
+    if (dates.includes(val)) { alert('That date is already logged.'); return; }
+
+    dates.push(val);
+    dates.sort();
+    saveDates(dates);
+    input.value = '';
+    render();
+  }
+
+  function deletePeriod(dateStr) {
+    const dates = loadDates().filter(d => d !== dateStr);
+    saveDates(dates);
+    render();
+  }
+
+  function computeStats(dates) {
+    if (dates.length === 0) return null;
+
+    const sorted = dates.map(parseDate).sort((a, b) => a - b);
+    const last = sorted[sorted.length - 1];
+
+    let avgCycle = 28;
+    const gaps = [];
+    for (let i = 1; i < sorted.length; i++) {
+      gaps.push(diffDays(sorted[i - 1], sorted[i]));
+    }
+    if (gaps.length > 0) {
+      avgCycle = Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length);
+    }
+
+    const nextPeriod = addDays(last, avgCycle);
+    // Ovulation typically ~14 days before next period
+    const ovulation = addDays(nextPeriod, -14);
+    // Fertile window: 5 days before ovulation through ovulation day
+    const fertileStart = addDays(ovulation, -5);
+    const fertileEnd = ovulation;
+
+    return { avgCycle, last, nextPeriod, ovulation, fertileStart, fertileEnd, gaps, sorted };
+  }
+
+  function render() {
+    const dates = loadDates();
+    const stats = computeStats(dates);
+
+    // Predictions
+    if (stats) {
+      document.getElementById('avgCycle').textContent = stats.avgCycle + ' days';
+      document.getElementById('nextPeriod').textContent = formatDate(stats.nextPeriod);
+      document.getElementById('ovulationDate').textContent = formatDate(stats.ovulation);
+      document.getElementById('fertileWindow').innerHTML =
+        formatDateShort(stats.fertileStart) + ' – ' + formatDateShort(stats.fertileEnd);
+    } else {
+      ['avgCycle','nextPeriod','ovulationDate','fertileWindow'].forEach(id => {
+        document.getElementById(id).innerHTML = '<span class="muted">—</span>';
+      });
+    }
+
+    // History
+    const list = document.getElementById('historyList');
+    if (dates.length === 0) {
+      list.innerHTML = '<li><span class="empty">No periods logged yet.</span></li>';
+      return;
+    }
+
+    const sorted = [...dates].sort().reverse();
+    const allParsed = dates.map(parseDate).sort((a, b) => a - b);
+
+    list.innerHTML = sorted.map((d, i) => {
+      const date = parseDate(d);
+      const idx = allParsed.findIndex(x => x.getTime() === date.getTime());
+      let gapHtml = '';
+      if (idx > 0) {
+        const gap = diffDays(allParsed[idx - 1], allParsed[idx]);
+        gapHtml = `<span class="cycle-gap">${gap}d cycle</span>`;
+      }
+      return `<li>
+        <span>${formatDate(date)} ${gapHtml}</span>
+        <button class="danger" onclick="deletePeriod('${d}')" title="Remove">✕</button>
+      </li>`;
+    }).join('');
+  }
+
+  // Set default date to today
+  const today = new Date();
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  document.getElementById('dateInput').value = `${yyyy}-${mm}-${dd}`;
+
+  render();
+</script>
+</body>
+</html>
